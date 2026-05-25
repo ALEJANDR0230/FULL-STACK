@@ -1,0 +1,56 @@
+# Frontend (Node.js)
+Estudio/node_modules
+Estudio/dist
+Estudio/.env.local
+Estudio/.env.*.local
+Estudio/npm-debug.log
+Estudio/*.pem
+
+# Backend (Python)
+backend/venv
+backend/.venv
+backend/env
+backend/ENV
+backend/__pycache__
+backend/*.pyc
+backend/.pytest_cache
+backend/.coverage
+backend/htmlcov
+backend/*.egg-info
+backend/.env.local
+backend/dist-info
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Logs
+*.log
+logs/
+
+# Secrets
+.env
+.env.local
+secrets.json
+
+# Database
+*.db
+*.sqlite3
+
+# Build artifacts
+build/
+dist/
+
+# Environment
+.env.production
+.env.development
