@@ -1,17 +1,18 @@
 # ESTRUCTURA COMPLETA DEL PROYECTO - Sistema Médico
 
-**Fecha de análisis:** 24 de Mayo de 2026  
+**Fecha de análisis:** 26 de Mayo de 2026  
 **Tipo de proyecto:** Full-Stack (FastAPI + React 19)  
 **Base de datos:** PostgreSQL con SQLAlchemy  
+**Versión Backend:** 2.0.0
 
 ---
 
 ## VISIÓN GENERAL
 
 Es un **Sistema de Gestión Médica** con 3 roles de usuario:
-- **Paciente**: Sube/visualiza estudios de laboratorio
-- **Médico**: Revisa estudios de pacientes y emite opiniones
-- **Admin**: Gestiona médicos, monitorea actividad del sistema
+- **Paciente**: Sube/visualiza estudios de laboratorio, ve opiniones de médicos
+- **Médico**: Revisa estudios de pacientes, emite opiniones (múltiples por estudio), recomendaciones dietéticas, historial personal
+- **Admin**: Gestiona médicos (crear, editar, activar/desactivar), monitorea actividad del sistema
 
 ---
 
@@ -119,7 +120,7 @@ created_at (DateTime, auto)
 RELACIONES:
 ├── paciente (N:1) ← back_populates Paciente.estudios
 ├── resultados (1:N) → análisis/resultados individuales
-└── opinion (1:1, unique) → opinión del médico
+└── opiniones (1:N) → múltiples opiniones de médicos [CAMBIO: ahora 1:N, no 1:1]
 ```
 
 #### 5. **Resultado** (`resultado.py`)
@@ -142,13 +143,14 @@ RELACIONES:
 **Tabla:** `opiniones`
 ```
 id (UUID, PK)
-estudio_id (FK → estudios.id, UNIQUE)
+estudio_id (FK → estudios.id) [CAMBIO: SIN unique=True, permite múltiples opiniones]
 medico_id (FK → users.id)
 opinion (Text) → análisis/recomendaciones del médico
+dieta (String, nullable) [NUEVO: clave de dieta recomendada]
 fecha (DateTime, auto)
 
 RELACIONES:
-├── estudio (1:1) ← back_populates Estudio.opinion
+├── estudio (N:1) ← back_populates Estudio.opiniones [CAMBIO: ahora N:1]
 └── medico (N:1) → referencia al User (médico)
 ```
 
@@ -230,23 +232,28 @@ GET    /paciente/me             → Obtener perfil personal
 PATCH  /paciente/me             → Actualizar datos (fecha_nac, sexo, cédula)
 GET    /paciente/me/estudios    → Listar mis estudios
 POST   /paciente/me/estudios    → Subir nuevo estudio
-GET    /paciente/me/estudios/{id}/opinion → Ver opinión del médico
+DELETE /paciente/me/estudios/{id} → [NUEVO] Eliminar estudio personal
+GET    /paciente/me/estudios/{id}/opinion → [CAMBIO] Ver TODAS las opiniones del estudio (lista de OpinionOut[])
 ```
 
 #### **medico.py** - Panel de Médico
 ```
-GET    /medico/patients         → Listar todos los pacientes
-GET    /medico/patients/{id}/estudios → Ver estudios de un paciente
-POST   /medico/opinion          → Crear opinión sobre estudio
-PUT    /medico/opinion/{id}     → Actualizar mi opinión
+GET    /medico/patients                      → Listar todos los pacientes
+GET    /medico/patients/{id}/estudios        → Ver estudios de un paciente
+GET    /medico/mis-opiniones                 → [NUEVO] Historial de opiniones del médico autenticado
+GET    /medico/estudios/{estudio_id}/opiniones → [NUEVO] Todas las opiniones de un estudio específico
+POST   /medico/opinion                       → Crear opinión sobre estudio (permite múltiples por estudio)
+PUT    /medico/opinion/{id}                  → [NUEVO] Actualizar opinión existente
+DELETE /medico/opinion/{id}                  → [NUEVO] Eliminar opinión propia
 ```
 
 #### **admin.py** - Panel Admin
 ```
-GET    /admin/doctors           → Listar médicos
-POST   /admin/doctors           → Crear médico
-PATCH  /admin/doctors/{id}/toggle → Activar/desactivar médico
-GET    /admin/patients          → Listar pacientes
+GET    /admin/doctors                → Listar médicos
+POST   /admin/doctors               → Crear médico
+PUT    /admin/doctors/{id}          → [NUEVO] Editar médico (correo, teléfono, contraseña)
+PATCH  /admin/doctors/{id}/toggle   → Activar/desactivar médico
+GET    /admin/patients              → Listar pacientes
 ```
 
 #### **admin_dashboard.py** - Dashboards
@@ -268,10 +275,10 @@ GET    /medico-dashboard/*      → Estadísticas del médico
 - **auth.py**: `UserCreate`, `UserLogin`, `Token`, `TokenRefresh`, `UserOut`
 - **paciente.py**: `PacienteUpdate`, `PacienteOut`
 - **estudio.py**: `EstudioCreate`, `EstudioOut`
-- **opinion.py**: `OpinionCreate`, `OpinionOut`
-- **medico.py**: `MedicoOut`
-- **dashboard.py**: `DashboardStats`
-- **medico_dashboard.py**: `MedicoDashboardStats`
+- **opinion.py**: `OpinionCreate`, `OpinionUpdate` [NUEVO], `OpinionOut` (con campos enriquecidos)
+- **medico.py**: `MedicoCreate`, `MedicoUpdate` [NUEVO], `MedicoOut`
+- **dashboard.py**: `DashboardStats`, `ActividadReciente`, `AlertaClinica`, `MedicoActivo`, `EstudioReciente`
+- **medico_dashboard.py**: `MedicoStatsSchema`, `EstudioPendienteSchema`, `EstudioConOpinionSchema`, `AlertaCriticaSchema`
 
 ---
 
@@ -329,15 +336,26 @@ Estudio/
 ## PRINCIPALES TECNOLOGÍAS
 
 ```
-react: ^19.2.5              ← UI
-react-dom: ^19.2.5          ← DOM rendering
-react-router-dom: ^7.15.1   ← Rutas
-recharts: ^3.8.1            ← Gráficos
-react-leaflet: ^5.0.0       ← Mapas
-leaflet: ^1.9.4             ← Librería mapas
-tailwindcss: ^3.4.19        ← Estilos CSS
-vite: ^8.0.10               ← Bundler
-eslint: ^10.2.1             ← Linter
+# Backend
+fastapi==0.115.0
+sqlalchemy[asyncio]==2.0.36
+psycopg[binary]==3.2.3
+alembic==1.13.3
+pydantic[email]==2.9.2
+pydantic-settings==2.5.2
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+slowapi==0.1.9                      ← Rate limiting
+
+# Frontend
+react: ^19.2.5
+react-dom: ^19.2.5
+react-router-dom: ^7.15.1
+recharts: ^3.8.1
+react-leaflet: ^5.0.0
+leaflet: ^1.9.4
+tailwindcss: ^3.4.19
+vite: ^8.0.10
 ```
 
 ---
@@ -369,17 +387,19 @@ eslint: ^10.2.1             ← Linter
 - Edición de perfil
 - Subida de nuevos estudios
 
-#### **MedicoPanel.jsx**
-- Dashboard del médico
-- Lista de pacientes
-- Listado de estudios pendientes
-- Alertas críticas
-- Ingreso de opiniones médicas
+#### **MedicoPanel.jsx** (ACTUALIZADO)
+- Dashboard del médico con navegación lateral
+- Sección "Pacientes": listado de pacientes con acceso a sus estudios
+- [NUEVO] Sección "Dashboard": estadísticas personales del médico
+- Interfaz para emitir opiniones con recomendaciones dietéticas
+- [NUEVO] Historial de todas sus opiniones
+- [NUEVO] Funcionalidad de editar/borrar propias opiniones
+- [NUEVO] Alertas críticas de valores fuera de rango
 
 #### **AdminPanel.jsx**
 - Dashboard administrativo
 - Estadísticas del sistema
-- Gestión de médicos (crear, activar/desactivar)
+- Gestión de médicos: crear, editar, activar/desactivar [ACTUALIZADO]
 - Monitoreo de actividad
 - Sesiones activas
 - Estudios recientes
@@ -415,7 +435,7 @@ eslint: ^10.2.1             ← Linter
 - **SesionesActivas.jsx**: Sesiones de usuarios online
 
 #### **Médico** (`/medico/`)
-- **MedicoDashboard.jsx**: Panel principal del médico
+- **MedicoDashboard.jsx**: Panel principal del médico con pestañas: Pendientes, Alertas, Historial
 - **EstudiosPendientes.jsx**: Cola de estudios a revisar
 - **AlertasCriticas.jsx**: Valores críticos de pacientes
 
@@ -427,50 +447,36 @@ eslint: ^10.2.1             ← Linter
 
 #### **usePaciente.js**
 ```javascript
-// Carga datos del paciente
+// Carga datos del paciente y opiniones de médicos
 {
-  datos,                  // Perfil del paciente
-  cargando,              // Estado de carga
-  error,                 // Mensaje de error
-  estudios,              // Array de estudios
-  cargarDatos(),         // Fn para recargar
-  eliminarEstudio(id),   // Fn para borrar estudio
-  actualizarPerfil(data),// Fn para actualizar perfil
-}
-```
-
-#### **useAdminPanel.js**
-```javascript
-// Gestión de médicos y admin
-{
-  medicos,
-  pacientes,
-  cargando,
-  error,
-  crearMedico(data),
-  toggleMedico(id),
-}
-```
-
-#### **useAdminDashboard.js**
-```javascript
-// Estadísticas y actividad del admin
-{
-  stats,        // Estadísticas del sistema
-  actividad,    // Log de actividad
-  alertas,      // Alertas clínicas
+  datos,                    // Perfil del paciente
+  cargando,                // Estado de carga
+  error,                   // Mensaje de error
+  estudios,                // Array de estudios
+  dieta,                   // [NUEVO] Dieta más reciente de todas las opiniones
+  cargarDatos(),           // Fn para recargar
+  eliminarEstudio(id),     // Fn para borrar estudio
+  actualizarPerfil(data),  // Fn para actualizar perfil
 }
 ```
 
 #### **useMedicoPanel.js**
 ```javascript
-// Panel del médico
+// Gestión de pacientes, estudios y opiniones (ahora con edición)
 {
   pacientes,
   estudios,
-  opiniones,
-  cargarEstudiosPendientes(),
-  emitirOpinion(estudioId, opinion),
+  opinionesEstudio,        // [CAMBIO] Ahora es lista de opiniones
+  misOpiniones,            // [NUEVO] Historial de opiniones del médico
+  editandoOpinionId,       // [NUEVO] ID de opinión en edición
+  textoEdicion,            // [NUEVO] Texto siendo editado
+  cargarPacientes(),
+  cargarMisOpiniones(),    // [NUEVO]
+  emitirOpinion(estudioId, opinion, dieta),
+  iniciarEdicion(op),      // [NUEVO]
+  cancelarEdicion(),       // [NUEVO]
+  guardarEdicion(id, dietaKey), // [NUEVO]
+  borrarOpinion(id),       // [NUEVO]
 }
 ```
 
@@ -500,14 +506,18 @@ export {
 }
 ```
 
-#### **adminService.js**
+#### **adminService.js** (ACTUALIZADO)
 ```javascript
 export {
-  crearMedico(data),
-  listaMedicos(),
-  toggleMedico(id),
-  statsAdmin(),
-  actividadReciente(),
+  crearMedico(data),        // Crear nuevo médico
+  listarMedicos(),          // GET /admin/doctors
+  editarMedico(id, data),   // [NUEVO] PUT /admin/doctors/{id}
+  toggleMedico(id),         // Activar/desactivar
+  getDashboardStats(),
+  getRecentActivity(limit),
+  getMedicosActivos(limit),
+  getAlertasClinicas(),
+  getEstudiosRecientes(limit),
 }
 ```
 
@@ -568,9 +578,12 @@ FOTOS_AVATAR        // URLs de avatares de ejemplo
 2. Sistema crea User + Paciente (rol='paciente')
 3. Paciente sube estudio → POST /paciente/me/estudios
 4. Sistema crea Estudio + Resultados
-5. Médico revisa → GET /medico/patients
-6. Médico emite opinión → POST /medico/opinion
-7. Paciente ve opinión → GET /paciente/me/estudios/{id}/opinion
+5. Médico 1 revisa → GET /medico/patients
+6. Médico 1 emite opinión → POST /medico/opinion (con recomendación dietética)
+7. [NUEVO] Médico 2 también puede emitir opinión sobre el MISMO estudio
+8. [NUEVO] Médico 1 puede actualizar su opinión → PUT /medico/opinion/{id}
+9. Paciente ve TODAS las opiniones → GET /paciente/me/estudios/{id}/opinion [devuelve lista]
+10. [NUEVO] Paciente ve dieta más reciente de todas las opiniones
 ```
 
 ---
@@ -625,10 +638,10 @@ User (users)
 ├── 1:1 ← Paciente (pacientes)
 │         └── 1:N → Estudio (estudios)
 │                   ├── 1:N → Resultado (resultados)
-│                   └── 1:1 → Opinion (opiniones)
+│                   └── 1:N → Opinion (opiniones) [CAMBIO: era 1:1, ahora 1:N]
 ├── 1:1 ← Medico (medicos)
 ├── 1:N → RefreshToken (refresh_tokens)
-└── 1:N → Opinion (opiniones) [como medico_id]
+└── 1:N → Opinion (opiniones) [como medico_id — múltiples opiniones por médico]
 ```
 
 ---
@@ -685,3 +698,65 @@ User (users)
 ---
 
 **Proyecto bien estructurado y escalable. ¡Listo para modificaciones!**
+
+---
+
+## HISTORIAL DE CAMBIOS (v2.0.0)
+
+### ✅ Cambios Realizados
+
+#### **Backend (FastAPI)**
+1. **Modelo Opinion** (opiniones.py)
+   - ❌ Removido: `unique=True` en `estudio_id` → Permite múltiples opiniones por estudio
+   - ➕ Agregado: Campo `dieta` (String, nullable) para guardar recomendación dietética
+
+2. **Modelo Estudio** (estudio.py)
+   - ❌ Cambiado: `opinion` de relación 1:1 → `opiniones` relación 1:N (lista)
+
+3. **Endpoints - medico.py** (NUEVOS)
+   - ➕ `GET /medico/mis-opiniones` → Historial de opiniones del médico
+   - ➕ `GET /medico/estudios/{estudio_id}/opiniones` → Todas las opiniones de un estudio
+   - ➕ `PUT /medico/opinion/{opinion_id}` → Actualizar opinión propia
+   - ➕ `DELETE /medico/opinion/{opinion_id}` → Eliminar opinión propia
+
+4. **Endpoints - paciente.py** (CAMBIOS)
+   - ❌ Cambio: `GET /paciente/me/estudios/{id}/opinion` devuelve lista en lugar de objeto único
+   - ➕ `DELETE /paciente/me/estudios/{estudio_id}` → Eliminar estudio propio
+
+5. **Endpoints - admin.py** (NUEVO)
+   - ➕ `PUT /admin/doctors/{doctor_id}` → Editar médico (correo, teléfono, contraseña)
+
+6. **Schemas**
+   - ➕ `OpinionUpdate` schema para actualizar opiniones
+   - ➕ `MedicoUpdate` schema para editar médicos
+   - 📝 Actualizado: `OpinionOut` con campos enriquecidos (paciente_nombre, tipo_estudio, fecha_estudio)
+
+7. **main.py**
+   - 📝 Versión actualizada a 2.0.0
+   - 📝 Reordenamiento de routers para evitar conflictos
+
+#### **Frontend (React)**
+1. **Hooks**
+   - 📝 **usePaciente.js**: Agregada lógica `cargarDietaDesdeOpiniones()` para obtener dieta más reciente
+   - 📝 **useMedicoPanel.js**: Agregadas funciones de edición/borrado de opiniones
+   - 📝 **useAdminPanel.js**: Agregada funcionalidad de editar médicos
+
+2. **Pages**
+   - 📝 **MedicoPanel.jsx**: Nueva interfaz con pestañas laterales, historial de opiniones, edición en vivo
+   - 📝 **login.jsx**: Validación mejorada de credenciales
+
+3. **Components (Médico)**
+   - 📝 **MedicoDashboard.jsx**: Tabs para Pendientes, Alertas, Historial
+   - Visualización de historial de opiniones con opción de editar/borrar
+
+4. **Services**
+   - 📝 **adminService.js**: Funciones `editarMedico()`, `listarMedicos()`
+
+### 🎯 Casos de Uso Nuevos
+- ✅ Múltiples médicos pueden opinionar sobre el mismo estudio
+- ✅ Médicos pueden editar sus propias opiniones
+- ✅ Médicos pueden borrar sus opiniones
+- ✅ Recomendaciones dietéticas personalizadas por opinión
+- ✅ Pacientes ven historial de TODAS las opiniones sobre sus estudios
+- ✅ Admin puede editar información de médicos creados
+- ✅ Médicos ven su historial personal de opiniones

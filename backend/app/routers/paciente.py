@@ -177,9 +177,5 @@ async def get_opinion_for_study(
     )
     opiniones = result.scalars().all()
 
-    if not opiniones:
-        raise HTTPException(
-            status_code=404, detail="Este estudio aún no tiene opinión médica"
-        )
-
-    return opiniones
+    # Devuelve lista vacía si no hay opiniones (en lugar de lanzar 404)
+    return opiniones if opiniones else []
