@@ -23,7 +23,13 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-origins = list({settings.FRONTEND_URL, "http://localhost:5173", "http://127.0.0.1:5173"})
+origins = list({
+    settings.FRONTEND_URL,
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+})
 
 app.add_middleware(
     CORSMiddleware,
@@ -82,8 +88,8 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(admin_dashboard.router)
-app.include_router(medico_dashboard.router)  # ✅ antes que medico
-app.include_router(medico.router)            # ✅ después
+app.include_router(medico_dashboard.router)
+app.include_router(medico.router)
 app.include_router(paciente.router)
 
 logger.info("Sistema Médico API v%s iniciada", app.version)
